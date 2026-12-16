@@ -13,6 +13,7 @@ import expensesRoutes from "./routes/expenses.routes";
 import subscriptionsRoutes from "./routes/subscriptions.routes";
 import { authMiddleware } from "./middleware/auth";
 import adminSubscriptionsRoutes from "./routes/adminSubscriptions.routes";
+import adminMetricsRoutes from "./routes/adminMetrics.routes";
 import financialMovementsRoutes from "./routes/financialMovements.routes";
 import stripeWebhookRoutes from "./routes/stripeWebhook.routes";
 import googlePlayWebhookRoutes from "./routes/googlePlayWebhook.routes";
@@ -107,6 +108,7 @@ app.use("/financial-movements", authMiddleware, financialMovementsRoutes);
 app.use("/users", usersRoutes);
 app.use("/subscriptions", subscriptionsRoutes);
 app.use("/admin/subscriptions", adminSubscriptionsRoutes);
+app.use("/admin/metrics", adminMetricsRoutes);
 app.use("/bands", bandsRoutes);
 
 export default app;
