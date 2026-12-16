@@ -493,6 +493,7 @@ export const getAdminSubscriptions = async () => {
         u.id AS user_id,
         u.name,
         u.email,
+        (SELECT COUNT(*)::int FROM gigs g WHERE g.user_id = u.id) AS gig_count,
 
         s.id AS subscription_id,
         s.status,
