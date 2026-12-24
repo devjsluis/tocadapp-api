@@ -40,7 +40,7 @@ test('admin metrics and snapshot use isolated PostgreSQL', { skip: !url }, async
     INSERT INTO gigs(id,user_id) VALUES (1,2),(2,2),(3,2),(4,2),(5,2),(6,3);
     INSERT INTO users VALUES (6,'trial@example.invalid','musician',1,NOW(),NULL,NULL,false);
     INSERT INTO subscriptions(id,user_id,plan_id,provider,status,created_at,current_period_end,cancel_at_period_end,price_amount,currency) VALUES (6,6,1,'TRIAL','ACTIVE',NOW(),NOW()+interval '1 day',false,0,'MXN');
-    INSERT INTO gig_earnings VALUES (6,6,0);`);
+    INSERT INTO gig_earnings VALUES (6,6,0); ALTER TABLE users ADD COLUMN name text DEFAULT 'Usuario';`);
   const original = Module._load;
   Module._load = function(name, parent, isMain) {
     if (name === '../lib/db' && parent?.filename.includes(path.join('src', 'routes')) || name === '../lib/db' && parent?.filename.includes(path.join('src','services')) || name === '../lib/db' && parent?.filename.includes(path.join('src','middleware'))) return { pool };
@@ -60,6 +60,10 @@ test('admin metrics and snapshot use isolated PostgreSQL', { skip: !url }, async
   const endpoint = `http://127.0.0.1:${server.address().port}/admin/metrics`;
   const token = id => jwt.sign({ id, type:'access', sessionVersion:1 }, process.env.JWT_SECRET);
   assert.equal((await fetch(endpoint)).status, 401);
+  assert.equal((await fetch(endpoint+'/trial-collections')).status, 401);
+  assert.equal((await fetch(endpoint+'/trial-collections',{headers:{Authorization:`Bearer ${token(2)}`}})).status, 403);
+  const trialCollections = await (await fetch(endpoint+'/trial-collections',{headers:{Authorization:`Bearer ${token(1)}`}})).json();
+  assert.equal(trialCollections.users.length,1); assert.equal(trialCollections.users[0].id,6); assert.equal(trialCollections.users[0].collections,1);
   assert.equal((await fetch(endpoint,{headers:{Authorization:`Bearer ${token(2)}`}})).status, 403);
   assert.equal((await fetch(endpoint+'?period=bad',{headers:{Authorization:`Bearer ${token(1)}`}})).status, 400);
   const response = await fetch(endpoint,{headers:{Authorization:`Bearer ${token(1)}`}});
@@ -69,7 +73,7 @@ test('admin metrics and snapshot use isolated PostgreSQL', { skip: !url }, async
   assert.equal(data.noAccess,2); assert.equal(data.paidCandidates,1); assert.equal(data.yearlyCandidates,1); assert.equal(data.candidatesWithPayment,1);
   assert.equal(data.trialExpired,2); assert.equal(data.activated,2); assert.equal(data.five,1);
   assert.deepEqual(data.distribution,[3,1,0,1,0]);
-  await pool.query("INSERT INTO users VALUES (5,'sandbox@example.invalid','musician',1,NOW(),NULL,NULL,false); INSERT INTO subscriptions(id,user_id,plan_id,provider,status,created_at,current_period_end,cancel_at_period_end,price_amount,currency,provider_subscription_id) VALUES (5,5,2,'APPLE','ACTIVE',NOW(),NOW()+interval '1 day',false,69900,'MXN','Sandbox:example');");
+  await pool.query("INSERT INTO users(id,email,role,session_version,created_at,email_verified_at,deleted_at,is_internal) VALUES (5,'sandbox@example.invalid','musician',1,NOW(),NULL,NULL,false); INSERT INTO subscriptions(id,user_id,plan_id,provider,status,created_at,current_period_end,cancel_at_period_end,price_amount,currency,provider_subscription_id) VALUES (5,5,2,'APPLE','ACTIVE',NOW(),NOW()+interval '1 day',false,69900,'MXN','Sandbox:example');");
   const sandboxData = await (await fetch(endpoint,{headers:{Authorization:`Bearer ${token(1)}`}})).json();
   assert.equal(sandboxData.paidCandidates,1);
   const results = await Promise.all([captureDailyMetrics(),captureDailyMetrics(),captureDailyMetrics()]);

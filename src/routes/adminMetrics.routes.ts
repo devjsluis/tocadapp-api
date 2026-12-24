@@ -58,6 +58,30 @@ export async function getAdminMetrics(period: string) {
       ) AS data FROM classified`, [period === "all" ? null : Number(period)]);
     return result.rows[0].data;
 }
+router.get("/trial-collections", async (_req, res) => {
+  try {
+    const result = await pool.query(`
+      WITH trial_users AS (
+        SELECT u.id, u.name, u.email
+        FROM users u
+        JOIN LATERAL (SELECT * FROM subscriptions s WHERE s.user_id=u.id
+          ORDER BY CASE WHEN status IN ('PENDING','ACTIVE','PAST_DUE') THEN 0 ELSE 1 END, created_at DESC, id DESC LIMIT 1) s ON TRUE
+        WHERE u.deleted_at IS NULL AND s.status='ACTIVE' AND s.current_period_end > NOW() AND s.provider='TRIAL'
+      ), collections AS (
+        SELECT g.user_id, g.id AS gig_id FROM gigs g WHERE g.collected_amount IS NOT NULL
+        UNION ALL
+        SELECT ge.user_id, ge.gig_id FROM gig_earnings ge JOIN gigs g ON g.id=ge.gig_id
+        WHERE ge.collected_amount IS NOT NULL AND g.user_id <> ge.user_id
+      )
+      SELECT u.id, u.name, u.email, count(c.gig_id)::int AS collections
+      FROM trial_users u LEFT JOIN collections c ON c.user_id=u.id
+      GROUP BY u.id, u.name, u.email ORDER BY collections DESC, u.name, u.id`);
+    return res.json({ users: result.rows });
+  } catch (error) {
+    console.error("Trial collections metrics error", error);
+    return res.status(500).json({ error: "No fue posible calcular los cobros de usuarios en prueba" });
+  }
+});
 router.get("/", async (req, res) => {
   const period = String(req.query.period ?? "30");
   if (!["7", "30", "90", "all"].includes(period)) return res.status(400).json({ error: "Periodo invalido" });
