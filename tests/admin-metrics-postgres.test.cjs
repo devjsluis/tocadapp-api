@@ -20,7 +20,7 @@ test('admin metrics and snapshot use isolated PostgreSQL', { skip: !url }, async
   await pool.query(`CREATE TABLE users(id integer primary key, email text, role text, session_version integer, created_at timestamptz, email_verified_at timestamptz, deleted_at timestamptz);
     CREATE TABLE plans(id integer primary key, billing_interval text, interval_count integer);
     CREATE TABLE subscriptions(id integer primary key, user_id integer, plan_id integer, provider text, status text, created_at timestamptz, current_period_end timestamptz, cancel_at_period_end boolean, price_amount integer, currency text);
-    CREATE TABLE gigs(id integer primary key, user_id integer);
+    CREATE TABLE gigs(id integer primary key, user_id integer, collected_amount numeric); CREATE TABLE gig_earnings(gig_id integer, user_id integer, collected_amount numeric);
     ALTER TABLE subscriptions ADD COLUMN provider_subscription_id text;
     CREATE TABLE subscription_payments(id integer primary key, subscription_id integer, user_id integer, provider text, amount integer);`);
   for (const file of ['043_add_users_is_internal.sql', '044_admin_metrics_snapshots.sql'])
@@ -37,7 +37,10 @@ test('admin metrics and snapshot use isolated PostgreSQL', { skip: !url }, async
     (3,3,1,'MANUAL','ACTIVE',NOW(),NOW()+interval '5 days',false,0,'MXN'),
     (4,4,1,'TRIAL','ACTIVE',NOW()-interval '8 days',NOW()-interval '1 day',false,0,'MXN');
     INSERT INTO subscription_payments VALUES (1,2,2,'STRIPE',69900);
-    INSERT INTO gigs VALUES (1,2),(2,2),(3,2),(4,2),(5,2),(6,3);`);
+    INSERT INTO gigs(id,user_id) VALUES (1,2),(2,2),(3,2),(4,2),(5,2),(6,3);
+    INSERT INTO users VALUES (6,'trial@example.invalid','musician',1,NOW(),NULL,NULL,false);
+    INSERT INTO subscriptions(id,user_id,plan_id,provider,status,created_at,current_period_end,cancel_at_period_end,price_amount,currency) VALUES (6,6,1,'TRIAL','ACTIVE',NOW(),NOW()+interval '1 day',false,0,'MXN');
+    INSERT INTO gig_earnings VALUES (6,6,0);`);
   const original = Module._load;
   Module._load = function(name, parent, isMain) {
     if (name === '../lib/db' && parent?.filename.includes(path.join('src', 'routes')) || name === '../lib/db' && parent?.filename.includes(path.join('src','services')) || name === '../lib/db' && parent?.filename.includes(path.join('src','middleware'))) return { pool };
@@ -62,10 +65,10 @@ test('admin metrics and snapshot use isolated PostgreSQL', { skip: !url }, async
   const response = await fetch(endpoint,{headers:{Authorization:`Bearer ${token(1)}`}});
   assert.equal(response.status,200);
   const data = await response.json();
-  assert.equal(data.total,4); assert.equal(data.internal,1); assert.equal(data.manual,1);
+  assert.equal(data.trialWithCollections,1); assert.equal(data.total,5); assert.equal(data.internal,1); assert.equal(data.manual,1);
   assert.equal(data.noAccess,2); assert.equal(data.paidCandidates,1); assert.equal(data.yearlyCandidates,1); assert.equal(data.candidatesWithPayment,1);
   assert.equal(data.trialExpired,2); assert.equal(data.activated,2); assert.equal(data.five,1);
-  assert.deepEqual(data.distribution,[2,1,0,1,0]);
+  assert.deepEqual(data.distribution,[3,1,0,1,0]);
   await pool.query("INSERT INTO users VALUES (5,'sandbox@example.invalid','musician',1,NOW(),NULL,NULL,false); INSERT INTO subscriptions(id,user_id,plan_id,provider,status,created_at,current_period_end,cancel_at_period_end,price_amount,currency,provider_subscription_id) VALUES (5,5,2,'APPLE','ACTIVE',NOW(),NOW()+interval '1 day',false,69900,'MXN','Sandbox:example');");
   const sandboxData = await (await fetch(endpoint,{headers:{Authorization:`Bearer ${token(1)}`}})).json();
   assert.equal(sandboxData.paidCandidates,1);
@@ -73,5 +76,5 @@ test('admin metrics and snapshot use isolated PostgreSQL', { skip: !url }, async
   assert.equal(results.filter(r=>r.inserted).length,1);
   const rows = await pool.query('SELECT * FROM admin_metrics_daily_snapshots');
   assert.equal(rows.rowCount,1); assert.equal(rows.rows[0].payload.commercialStatus,'unavailable');
-  assert.equal(rows.rows[0].payload.metrics.total,5); assert.equal('daily' in rows.rows[0].payload.metrics,false);
+  assert.equal(rows.rows[0].payload.metrics.total,6); assert.equal('daily' in rows.rows[0].payload.metrics,false);
 });

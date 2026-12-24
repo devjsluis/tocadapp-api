@@ -14,6 +14,7 @@ export async function getAdminMetrics(period: string) {
           s.provider, s.provider_subscription_id, s.status, s.current_period_end, s.cancel_at_period_end,
           s.price_amount, s.currency, p.billing_interval, p.interval_count,
           COALESCE(g.n, 0)::int AS gigs,
+          (EXISTS (SELECT 1 FROM gigs own_gig WHERE own_gig.user_id=u.id AND own_gig.collected_amount IS NOT NULL) OR EXISTS (SELECT 1 FROM gig_earnings ge JOIN gigs member_gig ON member_gig.id=ge.gig_id WHERE ge.user_id=u.id AND member_gig.user_id <> u.id AND ge.collected_amount IS NOT NULL)) AS has_collection,
           EXISTS (SELECT 1 FROM subscription_payments sp WHERE sp.subscription_id=s.id AND sp.user_id=u.id AND sp.provider=s.provider AND sp.amount>0) AS positive_payment,
           EXISTS (SELECT 1 FROM subscriptions t WHERE t.user_id=u.id AND t.provider='TRIAL' AND t.current_period_end <= NOW()) AS trial_expired
         FROM users u
@@ -46,6 +47,7 @@ export async function getAdminMetrics(period: string) {
         'canceled', count(*) FILTER (WHERE provider IN ('STRIPE','APPLE','GOOGLE_PLAY') AND (status='CANCELED' OR cancel_at_period_end))::int,
         'activated', count(*) FILTER (WHERE gigs >= 1)::int, 'five', count(*) FILTER (WHERE gigs >= 5)::int,
         'trialActivated', count(*) FILTER (WHERE access AND provider='TRIAL' AND gigs >= 1)::int,
+        'trialWithCollections', count(*) FILTER (WHERE access AND provider='TRIAL' AND has_collection)::int,
         'paidActivatedCandidates', count(*) FILTER (WHERE paid_candidate AND internal IS NOT TRUE AND gigs >= 1)::int,
         'gigTotal', COALESCE(sum(gigs),0)::int,
         'distribution', json_build_array(count(*) FILTER (WHERE gigs=0), count(*) FILTER (WHERE gigs=1), count(*) FILTER (WHERE gigs BETWEEN 2 AND 4), count(*) FILTER (WHERE gigs BETWEEN 5 AND 9), count(*) FILTER (WHERE gigs>=10)),
