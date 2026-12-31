@@ -1,4 +1,7 @@
-import { accountingRouter, adminAccountingRouter } from "./routes/accounting.routes";
+import {
+  accountingRouter,
+  adminAccountingRouter,
+} from "./routes/accounting.routes";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -18,7 +21,10 @@ import financialMovementsRoutes from "./routes/financialMovements.routes";
 import stripeWebhookRoutes from "./routes/stripeWebhook.routes";
 import googlePlayWebhookRoutes from "./routes/googlePlayWebhook.routes";
 
-import { appleSubscriptionsRouter, appleNotificationsRouter } from "./routes/appleSubscriptions.routes";
+import {
+  appleSubscriptionsRouter,
+  appleNotificationsRouter,
+} from "./routes/appleSubscriptions.routes";
 const app = express();
 
 app.disable("x-powered-by");
